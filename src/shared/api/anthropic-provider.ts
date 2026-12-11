@@ -9,11 +9,10 @@ import type {
 } from '../types'
 import {
   emitProviderTelemetry,
-  fetchWithRetry,
+  fetchJsonWithRetry,
   makeTestResult,
   makeConnectionTestRequest,
   outputLimitError,
-  parseJsonResponse,
   prepareRequestTelemetry,
   ProviderError,
 } from './provider'
@@ -62,7 +61,7 @@ export class AnthropicProvider implements LLMProvider {
     const telemetry = prepareRequestTelemetry(options, this.config.timeoutMs)
     emitProviderTelemetry(telemetry, { type: 'request-started' })
     try {
-      const response = await fetchWithRetry(
+      const raw = await fetchJsonWithRetry(
       getAnthropicEndpoint(this.config),
       {
         method: 'POST',
@@ -77,7 +76,7 @@ export class AnthropicProvider implements LLMProvider {
       },
         telemetry.options,
       )
-      const parsed = anthropicResponseSchema.safeParse(await parseJsonResponse(response))
+      const parsed = anthropicResponseSchema.safeParse(raw)
       if (!parsed.success) throw new ProviderError('Anthropic 响应格式不正确', 'invalid_response')
       if (parsed.data.stop_reason === 'max_tokens') throw outputLimitError()
       const text = extractAnthropicText(parsed.data.content)

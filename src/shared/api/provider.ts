@@ -159,12 +159,40 @@ function waitForRetry(milliseconds: number, signal?: AbortSignal): Promise<void>
   })
 }
 
-export async function fetchWithRetry(
+/** Bound the complete operation, even after headers or when a reader stalls. */
+export async function withRequestDeadline<T>(
+  operation: (signal: AbortSignal) => Promise<T>,
+  options: Pick<LLMRequestOptions, 'signal' | 'timeoutMs'> = {},
+): Promise<T> {
+  if (options.signal?.aborted) throw new ProviderError('请求已取消', 'network')
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  options.signal?.addEventListener('abort', abort, { once: true })
+  const timeout = globalThis.setTimeout(abort, options.timeoutMs ?? 60_000)
+  let rejectOnAbort: () => void = () => undefined
+  const interrupted = new Promise<never>((_resolve, reject) => {
+    rejectOnAbort = () => reject(new DOMException('Request aborted', 'AbortError'))
+    controller.signal.addEventListener('abort', rejectOnAbort, { once: true })
+  })
+  try {
+    return await Promise.race([operation(controller.signal), interrupted])
+  } catch (error) {
+    if (options.signal?.aborted) throw new ProviderError('请求已取消', 'network')
+    if (controller.signal.aborted) throw new ProviderError('模型请求超时', 'timeout')
+    throw error
+  } finally {
+    clearTimeout(timeout)
+    controller.signal.removeEventListener('abort', rejectOnAbort)
+    options.signal?.removeEventListener('abort', abort)
+  }
+}
+
+export async function fetchJsonWithRetry(
   url: string,
   init: RequestInit,
   options: LLMRequestOptions = {},
   maxRetries = 2,
-): Promise<Response> {
+): Promise<unknown> {
   const telemetry = prepareRequestTelemetry(options)
   const retries = options.maxRetries ?? maxRetries
   for (let attempt = 0; attempt <= retries; attempt += 1) {
@@ -172,20 +200,21 @@ export async function fetchWithRetry(
     const attemptNumber = attempt + 1
     const attemptStartedAt = Date.now()
     emitProviderTelemetry(telemetry, { type: 'attempt-started', attempt: attemptNumber })
-    const controller = new AbortController()
-    const timeout = globalThis.setTimeout(() => controller.abort(), options.timeoutMs ?? 60_000)
-    const abort = () => controller.abort()
-    options.signal?.addEventListener('abort', abort, { once: true })
     try {
-      const response = await fetch(url, { ...init, signal: controller.signal })
-      emitProviderTelemetry(telemetry, {
-        type: 'response-received',
-        attempt: attemptNumber,
-        status: response.status,
-        attemptElapsedMs: Date.now() - attemptStartedAt,
-      })
-      if (response.ok) return response
-      const errorDetail = await readErrorDetail(response)
+      const { response, json, errorDetail } = await withRequestDeadline(async (signal) => {
+        const response = await fetch(url, { ...init, signal })
+        emitProviderTelemetry(telemetry, {
+          type: 'response-received',
+          attempt: attemptNumber,
+          status: response.status,
+          attemptElapsedMs: Date.now() - attemptStartedAt,
+        })
+        // Keep the deadline and cancellation signal alive through body reading.
+        return response.ok
+          ? { response, json: await parseJsonResponse(response), errorDetail: '' }
+          : { response, json: undefined, errorDetail: await readErrorDetail(response) }
+      }, options)
+      if (response.ok) return json
       const detailSuffix = errorDetail ? `：${errorDetail}` : ''
       const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
       if (response.status === 401 || response.status === 403) {
@@ -220,9 +249,9 @@ export async function fetchWithRetry(
         response.status,
       )
     } catch (error) {
-      if (error instanceof ProviderError) throw error
       if (options.signal?.aborted) throw new ProviderError('请求已取消', 'network')
-      if (error instanceof DOMException && error.name === 'AbortError') {
+      if (error instanceof ProviderError && error.code !== 'timeout') throw error
+      if (error instanceof ProviderError && error.code === 'timeout') {
         if (attempt < retries) {
           const delayMs = retryDelay(attempt)
           emitProviderTelemetry(telemetry, {
@@ -244,15 +273,12 @@ export async function fetchWithRetry(
         continue
       }
       throw new ProviderError('无法连接模型服务', 'network')
-    } finally {
-      clearTimeout(timeout)
-      options.signal?.removeEventListener('abort', abort)
     }
   }
   throw new ProviderError('模型请求失败', 'network')
 }
 
-export async function parseJsonResponse(response: Response): Promise<unknown> {
+async function parseJsonResponse(response: Response): Promise<unknown> {
   try {
     return await response.json()
   } catch {

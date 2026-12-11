@@ -103,12 +103,11 @@ function healthState(task: TranslationTaskState, now: number) {
   if (task.status === 'paused') return { className: 'neutral', label: '已暂停' }
   if (task.status === 'cancelled') return { className: 'neutral', label: '已停止' }
   if (active?.state === 'backoff') return { className: 'warning', label: '等待重试' }
-  if (active?.state === 'processing') return { className: 'healthy', label: '校验响应' }
   if (active) {
     const elapsed = now - (active.attemptStartedAt ?? active.startedAt)
     if (elapsed >= active.timeoutMs * 0.85) return { className: 'danger', label: '接近超时' }
     if (elapsed >= 15_000) return { className: 'warning', label: '响应较慢' }
-    return { className: 'healthy', label: '请求进行中' }
+    return { className: 'healthy', label: active.state === 'processing' ? '接收结果' : '请求进行中' }
   }
   const inactiveFor = now - (task.telemetry?.lastActivityAt ?? task.updatedAt)
   return inactiveFor > 20_000
@@ -128,7 +127,7 @@ function RequestStatus({ task, now }: { task: TranslationTaskState; now: number 
       <p>{request.state === 'backoff'
         ? `第 ${request.attempt} 次请求失败，${formatDuration(backoffRemaining)}后进行下一次尝试`
         : request.state === 'processing'
-          ? `模型已返回 HTTP ${request.lastHttpStatus ?? '响应'}，正在解析并校验结果`
+          ? `模型服务已响应，正在接收完整结果 · 本次已等待 ${formatDuration(attemptElapsed)}`
         : `第 ${request.attempt} / ${request.maxAttempts} 次尝试 · 本次已等待 ${formatDuration(attemptElapsed)}`}</p>
       <div className="request-timebar"><span style={{ width: `${Math.min(100, (attemptElapsed / request.timeoutMs) * 100)}%` }} /></div>
       <small>请求累计 {formatDuration(elapsed)} · 单次超时 {formatDuration(request.timeoutMs)}{request.lastHttpStatus ? ` · HTTP ${request.lastHttpStatus}` : ''}</small>

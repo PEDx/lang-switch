@@ -9,11 +9,10 @@ import type {
 } from '../types'
 import {
   emitProviderTelemetry,
-  fetchWithRetry,
+  fetchJsonWithRetry,
   makeTestResult,
   makeConnectionTestRequest,
   outputLimitError,
-  parseJsonResponse,
   prepareRequestTelemetry,
   ProviderError,
 } from './provider'
@@ -81,7 +80,7 @@ export class OpenAIResponsesProvider implements LLMProvider {
     const telemetry = prepareRequestTelemetry(options, this.config.timeoutMs)
     emitProviderTelemetry(telemetry, { type: 'request-started' })
     try {
-      const response = await fetchWithRetry(
+      const raw = await fetchJsonWithRetry(
         getOpenAIResponsesEndpoint(this.config),
         {
           method: 'POST',
@@ -94,7 +93,6 @@ export class OpenAIResponsesProvider implements LLMProvider {
         },
         telemetry.options,
       )
-      const raw = await parseJsonResponse(response)
       const parsed = responseSchema.safeParse(raw)
       if (!parsed.success) throw new ProviderError('OpenAI Responses 响应格式不正确', 'invalid_response')
       if (parsed.data.status === 'incomplete' && parsed.data.incomplete_details?.reason === 'max_output_tokens') {
