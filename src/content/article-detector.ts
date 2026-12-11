@@ -1,5 +1,5 @@
 import type { ArticleRegionResult, SiteRule } from '../shared/types'
-import { getTextRuns, IGNORED_SELECTOR, SEMANTIC_SELECTOR, TEXT_CONTAINER_SELECTOR } from '../shared/text-runs'
+import { getTextRuns, IGNORED_SELECTOR, isTableCellContainer, SEMANTIC_SELECTOR, TEXT_CONTAINER_SELECTOR } from '../shared/text-runs'
 
 const PRIMARY_SELECTORS = ['article', 'main', '[role="main"]', '[role="article"]']
 const SECONDARY_SELECTORS = [
@@ -73,7 +73,8 @@ function countParagraphLikeElements(element: HTMLElement): number {
   const semanticCount = element.querySelectorAll(SEMANTIC_BLOCK_SELECTOR).length
   const genericCount = [element, ...element.querySelectorAll<HTMLElement>(TEXT_CONTAINER_SELECTOR)]
     .reduce((count, candidate) => {
-      if (candidate.closest(IGNORED_SELECTOR) || candidate.closest(SEMANTIC_SELECTOR)) return count
+      const semanticParent = candidate.closest(SEMANTIC_SELECTOR)
+      if (candidate.closest(IGNORED_SELECTOR) || (semanticParent && !isTableCellContainer(semanticParent))) return count
       if (!isElementVisible(candidate)) return count
       return count + getTextRuns(candidate).length
     }, 0)

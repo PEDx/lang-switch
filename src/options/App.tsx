@@ -51,7 +51,21 @@ function ProviderEditor({ value, onChange, onSave, onDelete }: { value: Provider
         <label>Model<input value={value.model} onChange={(event) => update({ model: event.target.value })} placeholder="model-name" /></label>
       </div>
       <button className="disclosure" onClick={() => setAdvanced(!advanced)}>高级选项 <span>{advanced ? '−' : '+'}</span></button>
-      {advanced ? <div className="form-grid advanced"><label>完整 Endpoint（可选）<input type="url" value={value.endpoint ?? ''} onChange={(event) => update({ endpoint: event.target.value })} /></label>{value.type === 'anthropic' ? <label>Anthropic Version<input value={value.anthropicVersion ?? ''} onChange={(event) => update({ anthropicVersion: event.target.value } as Partial<ProviderConfig>)} /></label> : null}<label>Temperature<input type="number" min="0" max="2" step="0.1" value={value.temperature ?? .2} onChange={(event) => update({ temperature: Number(event.target.value) })} /></label><label>最大输出 Token<input type="number" min="1" value={value.maxTokens ?? 4096} onChange={(event) => update({ maxTokens: Number(event.target.value) })} /></label><label>请求超时（ms）<input type="number" min="1000" value={value.timeoutMs ?? 60000} onChange={(event) => update({ timeoutMs: Number(event.target.value) })} /></label><label>最大并发数<input type="number" min="1" max="8" value={value.maxConcurrency ?? 2} onChange={(event) => update({ maxConcurrency: Number(event.target.value) })} /></label><label className="full">自定义 Headers（JSON）<textarea rows={5} value={headers} onChange={(event) => applyHeaders(event.target.value)} /></label></div> : null}
+      {advanced ? <div className="form-grid advanced">
+        <label>完整 Endpoint（可选）<input type="url" value={value.endpoint ?? ''} onChange={(event) => update({ endpoint: event.target.value })} /></label>
+        {value.type === 'anthropic' ? <>
+          <label>Anthropic Version<input value={value.anthropicVersion ?? ''} onChange={(event) => update({ anthropicVersion: event.target.value } as Partial<ProviderConfig>)} /></label>
+          <label>思考模式<select value={value.thinkingMode ?? 'auto'} onChange={(event) => onChange({ ...value, thinkingMode: event.target.value as 'auto' | 'disabled' })}>
+            <option value="auto">跟随模型服务</option>
+            <option value="disabled">关闭（需模型服务支持）</option>
+          </select><small>不支持关闭的模型仍可能思考；思考也会消耗输出 Token。</small></label>
+        </> : null}
+        <label>Temperature<input type="number" min="0" max="2" step="0.1" value={value.temperature ?? .2} onChange={(event) => update({ temperature: Number(event.target.value) })} /></label>
+        <label>最大输出 Token<input type="number" min="1" value={value.maxTokens ?? 4096} onChange={(event) => update({ maxTokens: Number(event.target.value) })} /></label>
+        <label>请求超时（ms）<input type="number" min="1000" value={value.timeoutMs ?? 60000} onChange={(event) => update({ timeoutMs: Number(event.target.value) })} /></label>
+        <label>最大并发数<input type="number" min="1" max="8" value={value.maxConcurrency ?? 2} onChange={(event) => update({ maxConcurrency: Number(event.target.value) })} /></label>
+        <label className="full">自定义 Headers（JSON）<textarea rows={5} value={headers} onChange={(event) => applyHeaders(event.target.value)} /></label>
+      </div> : null}
       {message ? <p className={message.includes('成功') ? 'success' : 'message'}>{message}</p> : null}
       <div className="actions"><button className="secondary" onClick={() => void test()}>测试连接</button><button className="primary" onClick={() => void onSave()}>保存</button></div>
     </section>

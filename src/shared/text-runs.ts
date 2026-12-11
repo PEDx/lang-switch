@@ -1,11 +1,18 @@
 // Loose article text has no element of its own. Keep discovery read-only;
 // wrappers are created only when a translation is written back to the page.
 export const SOURCE_WRAPPER_SELECTOR = '[data-ai-reader-source-wrapper]'
-export const TEXT_CONTAINER_SELECTOR = 'div,article,main,section,[role="main"],[role="article"]'
+export const TEXT_CONTAINER_SELECTOR = 'div,article,main,section,td,th,[role="main"],[role="article"]'
 export const SEMANTIC_SELECTOR = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,td,th,dt,dd'
 export const IGNORED_SELECTOR =
   'script,style,noscript,template,textarea,input,select,option,button,svg,canvas,video,audio,code,pre,kbd,samp,[aria-hidden="true"],[data-ai-reader-inserted]'
 export const TEXT_BOUNDARY_SELECTOR = `${SEMANTIC_SELECTOR},${TEXT_CONTAINER_SELECTOR},br,figure,picture,img,iframe,video,audio,svg,canvas,pre,hr,ul,ol,table,header,footer,nav,aside,form,details`
+
+/** A cell containing article blocks is a container, not another paragraph. */
+export function isTableCellContainer(element: Element): boolean {
+  return element.matches('td,th') && [...element.querySelectorAll(
+    'h1,h2,h3,h4,h5,h6,p,div,section,article,main,blockquote,ul,ol,table,figure,pre',
+  )].some((block) => !block.closest('[data-ai-reader-inserted]'))
+}
 
 export function normalizeText(value: string): string {
   return value.replace(/\s+/g, ' ').trim()

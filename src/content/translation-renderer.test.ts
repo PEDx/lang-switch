@@ -78,4 +78,31 @@ describe('translation display', () => {
     expect(renderTranslation(staleSegment, '不应插入', false)).toBe(false)
     expect(document.querySelector('[data-ai-reader-for]')).toBeNull()
   })
+
+  it('inherits the page text color in immersive mode on dark and light backgrounds, including after a theme change', () => {
+    document.body.innerHTML = '<article style="background:#121212;color:#eee"><p id="paragraph">Original paragraph.</p></article>'
+    const article = document.querySelector('article')!
+    setDisplayMode('bilingual', 0.32, 'immersive')
+    expect(renderTranslation(segment, '第一段译文。\n\n第二段译文。', false)).toBe(true)
+    const result = document.querySelector<HTMLElement>('[data-ai-reader-for="segment-one"]')!
+    expect(window.getComputedStyle(result).color).toBe('rgb(238, 238, 238)')
+    for (const content of result.children) expect(window.getComputedStyle(content).color).toBe('rgb(238, 238, 238)')
+    article.style.backgroundColor = '#fff'
+    article.style.color = '#222'
+    expect(window.getComputedStyle(result).color).toBe('rgb(34, 34, 34)')
+    for (const content of result.children) expect(window.getComputedStyle(content).color).toBe('rgb(34, 34, 34)')
+    setDisplayMode('bilingual', 0.32, 'highlight')
+    setDisplayMode('bilingual', 0.32, 'immersive')
+    expect(window.getComputedStyle(result).color).toBe('rgb(34, 34, 34)')
+    restoreOriginalPage()
+  })
+
+  it('inherits the immersive color for a single translated paragraph too', () => {
+    document.body.innerHTML = '<article style="color:#eee;background:#111"><p id="paragraph">Original paragraph.</p></article>'
+    setDisplayMode('bilingual', 0.32, 'immersive')
+    renderTranslation(segment, '译文', false)
+    const content = document.querySelector('[data-ai-reader-for="segment-one"] > span')!
+    expect(window.getComputedStyle(content).color).toBe('rgb(238, 238, 238)')
+    restoreOriginalPage()
+  })
 })

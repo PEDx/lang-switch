@@ -180,6 +180,7 @@ export interface AnthropicConfig extends ProviderAdvancedConfig {
   apiKey: string
   model: string
   anthropicVersion?: string
+  thinkingMode?: 'auto' | 'disabled'
   customHeaders?: Record<string, string>
 }
 

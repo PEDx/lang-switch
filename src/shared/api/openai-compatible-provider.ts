@@ -11,6 +11,8 @@ import {
   emitProviderTelemetry,
   fetchWithRetry,
   makeTestResult,
+  makeConnectionTestRequest,
+  outputLimitError,
   parseJsonResponse,
   prepareRequestTelemetry,
   ProviderError,
@@ -18,7 +20,10 @@ import {
 
 const responseSchema = z.object({
   choices: z.array(
-    z.object({ message: z.object({ content: z.string() }) }),
+    z.object({
+      message: z.object({ content: z.string().nullable().optional() }),
+      finish_reason: z.string().nullable().optional(),
+    }),
   ).min(1),
   usage: z.object({
     prompt_tokens: z.number().optional(),
@@ -82,8 +87,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
       )
       const parsed = responseSchema.safeParse(await parseJsonResponse(response))
       if (!parsed.success) throw new ProviderError('OpenAI Compatible 响应格式不正确', 'invalid_response')
+      const choice = parsed.data.choices[0]
+      if (choice.finish_reason === 'length') throw outputLimitError()
+      const text = choice.message.content
+      if (!text?.trim()) throw new ProviderError('OpenAI Compatible 未返回文本，思考内容不能作为译文使用', 'invalid_response')
       const result: LLMResponse = {
-      text: parsed.data.choices[0].message.content,
+      text,
       usage: parsed.data.usage
         ? {
             inputTokens: parsed.data.usage.prompt_tokens,
@@ -105,12 +114,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
   async testConnection(): Promise<ProviderTestResult> {
     const startedAt = performance.now()
-    const response = await this.complete({
-      model: this.config.model,
-      messages: [{ role: 'user', content: 'Reply with OK.' }],
-      maxTokens: usesMaxCompletionTokens(this.config.model) ? 128 : 8,
-      temperature: 0,
-    })
+    const response = await this.complete(makeConnectionTestRequest(this.config.model, this.config.maxTokens))
     return makeTestResult(startedAt, response)
   }
 }

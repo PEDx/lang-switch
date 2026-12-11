@@ -1,6 +1,6 @@
 import type { DisplayMode, SemanticSegment } from '../shared/types'
 import { resolveSegmentElement } from './segment-extractor'
-import { getTextRuns, SOURCE_WRAPPER_SELECTOR } from '../shared/text-runs'
+import { getTextRuns, isTableCellContainer, SOURCE_WRAPPER_SELECTOR } from '../shared/text-runs'
 
 const ORIGINAL_CLASS = 'ai-reader-translation-original'
 const RESULT_CLASS = 'ai-reader-translation-result'
@@ -55,7 +55,7 @@ function ensureStyles(): void {
       content-visibility: auto; contain-intrinsic-size: auto 80px;
     }
     html[data-ai-reader-translation-style="immersive"] body .${RESULT_CLASS} {
-      border-inline-start: 0; background: transparent; color: CanvasText; margin: 0; padding: 0;
+      border-inline-start: 0; background: transparent; color: inherit !important; margin: 0; padding: 0;
     }
     html[data-ai-reader-translation-font="serif"] body .${RESULT_CLASS} {
       font-family: ui-serif, "Songti SC", SimSun, serif !important;
@@ -150,12 +150,19 @@ export function renderTranslation(
   ensureStyles()
   let original = resolveSegmentElement(segment)
   if (!original || !original.isConnected) return false
-  if (segment.textRun !== undefined && !original.matches(SOURCE_WRAPPER_SELECTOR)) {
-    const run = getTextRuns(original)[segment.textRun]
-    if (!run || run.text !== segment.sourceText) return false
+  if ((segment.textRun !== undefined || original.matches('td,th')) && !original.matches(SOURCE_WRAPPER_SELECTOR)) {
     const range = document.createRange()
-    range.setStartBefore(run.nodes[0])
-    range.setEndAfter(run.nodes[run.nodes.length - 1])
+    if (segment.textRun !== undefined) {
+      const run = getTextRuns(original)[segment.textRun]
+      if (!run || run.text !== segment.sourceText) return false
+      range.setStartBefore(run.nodes[0])
+      range.setEndAfter(run.nodes[run.nodes.length - 1])
+    } else {
+      // Old snapshots may still contain a whole article cell. Refuse that
+      // duplicate rather than hiding the article and inserting into its row.
+      if (isTableCellContainer(original)) return false
+      range.selectNodeContents(original)
+    }
     const wrapper = document.createElement('span')
     wrapper.dataset.aiReaderSourceWrapper = 'true'
     wrapper.append(range.extractContents())
@@ -196,7 +203,7 @@ export function renderTranslation(
     .filter(Boolean)
   for (const paragraph of paragraphs.length > 0 ? paragraphs : [translatedText]) {
     const content = document.createElement(paragraphs.length > 1 ? 'p' : 'span')
-    if (paragraphs.length > 1) content.className = 'ai-reader-translation-paragraph'
+    content.className = 'ai-reader-translation-paragraph'
     content.textContent = paragraph
     result.append(content)
   }

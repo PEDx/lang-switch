@@ -93,6 +93,7 @@ export const providerConfigSchema = z.discriminatedUnion('type', [
     apiKey: z.string().min(1),
     model: z.string().min(1),
     anthropicVersion: z.string().optional(),
+    thinkingMode: z.enum(['auto', 'disabled']).optional(),
     customHeaders: z.record(z.string(), z.string()).optional(),
     ...providerAdvancedSchema,
   }),

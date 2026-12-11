@@ -1,7 +1,7 @@
 import type { SemanticSegment } from '../shared/types'
 import { getUniqueSelector, isElementVisible } from './article-detector'
 import {
-  extractNodesText, getTextRuns, IGNORED_SELECTOR, isMeaningfulText,
+  extractNodesText, getTextRuns, IGNORED_SELECTOR, isMeaningfulText, isTableCellContainer,
   SEMANTIC_SELECTOR, SOURCE_WRAPPER_SELECTOR, TEXT_BOUNDARY_SELECTOR, TEXT_CONTAINER_SELECTOR,
 } from '../shared/text-runs'
 
@@ -49,11 +49,12 @@ export function extractSemanticSegments(root: HTMLElement): SemanticSegment[] {
   const headings = new Map<number, string>()
   const segments: SemanticSegment[] = []
   const elements = [
-    ...root.querySelectorAll<HTMLElement>(SEMANTIC_SELECTOR),
+    ...[...root.querySelectorAll<HTMLElement>(SEMANTIC_SELECTOR)]
+      .filter((element) => !isTableCellContainer(element)),
     ...[...root.querySelectorAll<HTMLElement>(GENERIC_TEXT_BLOCK_SELECTOR)]
       .filter((element) => isGenericTextBlock(element, root)),
   ]
-  if (root.matches(SEMANTIC_SELECTOR)) elements.unshift(root)
+  if (root.matches(SEMANTIC_SELECTOR) && !isTableCellContainer(root)) elements.unshift(root)
   else if (isGenericTextBlock(root, root)) elements.unshift(root)
 
   const blocks = elements.map((element) => ({
@@ -67,7 +68,7 @@ export function extractSemanticSegments(root: HTMLElement): SemanticSegment[] {
     if (wholeBlocks.has(container) || !isElementVisible(container) || hasIgnoredAncestor(container, root)) continue
     // Semantic blocks already own their inline contents (e.g. a div inside a li).
     const semanticParent = container.closest(SEMANTIC_SELECTOR)
-    if (semanticParent && root.contains(semanticParent)) continue
+    if (semanticParent && root.contains(semanticParent) && !isTableCellContainer(semanticParent)) continue
     getTextRuns(container).forEach((run, textRun) => {
       blocks.push({ element: container, anchor: run.nodes[0], text: run.text, textRun })
     })

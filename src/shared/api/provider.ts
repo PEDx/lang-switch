@@ -1,6 +1,7 @@
 import type {
   LLMRequestOptions,
   LLMResponse,
+  LLMRequest,
   ProviderRequestTelemetryEvent,
 } from '../types'
 
@@ -11,6 +12,7 @@ export type ProviderErrorCode =
   | 'network'
   | 'timeout'
   | 'invalid_response'
+  | 'output_limit'
   | 'configuration'
 
 export class ProviderError extends Error {
@@ -29,6 +31,23 @@ export class ProviderError extends Error {
     this.code = code
     this.status = status
     this.retryAfterMs = retryAfterMs
+  }
+}
+
+export function outputLimitError(): ProviderError {
+  return new ProviderError(
+    '模型达到最大输出 Token 上限，响应已截断。请在 Provider 高级选项中提高最大输出 Token，或减小翻译分块；思考内容与最终回答共用输出预算。',
+    'output_limit',
+  )
+}
+
+export function makeConnectionTestRequest(model: string, maxTokens = 4096): LLMRequest {
+  return {
+    model,
+    messages: [{ role: 'user', content: 'Reply with exactly OK. Do not include any other text.' }],
+    // Reasoning models share the output budget with thinking. Use the saved
+    // limit, and leave sampling defaults to the service rather than forcing 0.
+    maxTokens,
   }
 }
 

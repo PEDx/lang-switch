@@ -11,6 +11,8 @@ import {
   emitProviderTelemetry,
   fetchWithRetry,
   makeTestResult,
+  makeConnectionTestRequest,
+  outputLimitError,
   parseJsonResponse,
   prepareRequestTelemetry,
   ProviderError,
@@ -31,12 +33,13 @@ export function getAnthropicEndpoint(config: AnthropicConfig): string {
   return base.endsWith('/v1') ? `${base}/messages` : `${base}/v1/messages`
 }
 
-export function mapAnthropicRequest(request: LLMRequest) {
+export function mapAnthropicRequest(request: LLMRequest, thinkingMode?: AnthropicConfig['thinkingMode']) {
   return {
     model: request.model,
     ...(request.system ? { system: request.system } : {}),
     messages: request.messages,
     max_tokens: request.maxTokens ?? 2048,
+    ...(thinkingMode === 'disabled' ? { thinking: { type: 'disabled' as const } } : {}),
     ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
   }
 }
@@ -70,14 +73,15 @@ export class AnthropicProvider implements LLMProvider {
           'anthropic-version': this.config.anthropicVersion ?? '2023-06-01',
           'anthropic-dangerous-direct-browser-access': 'true',
         },
-        body: JSON.stringify(mapAnthropicRequest(request)),
+        body: JSON.stringify(mapAnthropicRequest(request, this.config.thinkingMode)),
       },
         telemetry.options,
       )
       const parsed = anthropicResponseSchema.safeParse(await parseJsonResponse(response))
       if (!parsed.success) throw new ProviderError('Anthropic 响应格式不正确', 'invalid_response')
+      if (parsed.data.stop_reason === 'max_tokens') throw outputLimitError()
       const text = extractAnthropicText(parsed.data.content)
-      if (!text) {
+      if (!text.trim()) {
         const blockTypes = parsed.data.content.map((block) => block.type).join(', ') || 'none'
         const stopReason = parsed.data.stop_reason ? `（stop_reason: ${parsed.data.stop_reason}）` : ''
         throw new ProviderError(`Anthropic 响应没有 text block${stopReason}，收到类型：${blockTypes}`, 'invalid_response')
@@ -108,14 +112,7 @@ export class AnthropicProvider implements LLMProvider {
 
   async testConnection(): Promise<ProviderTestResult> {
     const startedAt = performance.now()
-    const response = await this.complete({
-      model: this.config.model,
-      messages: [{ role: 'user', content: 'Reply with exactly OK. Do not include any other text.' }],
-      // A very small limit can end a thinking/tool-capable Claude response
-      // before its first visible text block is emitted.
-      maxTokens: 256,
-      temperature: 0,
-    })
+    const response = await this.complete(makeConnectionTestRequest(this.config.model, this.config.maxTokens))
     return makeTestResult(startedAt, response)
   }
 }
